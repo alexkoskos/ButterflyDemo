@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Particle Butterfly - Three.js</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #050505; font-family: 'Inter', sans-serif; }
+        canvas { display: block; }
+        .ui-overlay {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            pointer-events: none;
+            color: white;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+        .ui-overlay * {
+            pointer-events: auto;
+        }
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255,255,255,0.6);
+            font-size: 0.875rem;
+            pointer-events: none;
+        }
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 10px; }
+        
+        #fpsCounter {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 4px 8px;
+            border-radius: 4px;
+            color: #00ff00;
+            font-family: monospace;
+            font-size: 12px;
+            display: none;
+            z-index: 50;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="ui-overlay flex flex-col gap-2">
+        <h1 class="text-2xl font-light tracking-widest uppercase">Сияющая Бабочка</h1>
+        <div class="flex items-center gap-4">
+            <p class="text-sm opacity-70">10,000 частиц + Эфемерный шлейф</p>
+            <button id="toggleFpsBtn" class="text-[10px] uppercase font-bold px-2 py-1 bg-white/10 hover:bg-white/20 rounded text-white/80 transition-colors border border-white/10">FPS</button>
+        </div>
+    </div>
+
+    <div id="fpsCounter">FPS: 0</div>
+
+    <div class="controls-hint">
+        Двигайте мышь, чтобы вращать камеру вокруг бабочки
+    </div>
+
+    <!-- UI Слайдеров (Справа) -->
+    <div class="absolute right-8 top-24 flex flex-col items-end z-10 gap-5 max-h-[70vh] overflow-y-auto pr-2 custom-scrollbar">
+        <div>
+            <label class="text-[10px] uppercase tracking-widest text-white/70 mb-2 block text-right pointer-events-none">Частота спавна <span id="dustAmountVal" class="text-white ml-1 font-mono">1000.00</span></label>
+            <div class="relative w-32 h-4 flex items-center">
+                <input type="range" id="dustAmountSlider" min="0" max="1000" step="5" value="1000" 
+                    class="absolute w-full appearance-none bg-white/20 h-1 rounded-full outline-none [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:rounded-full cursor-pointer hover:bg-white/40 transition-colors">
+            </div>
+        </div>
+        <div>
+            <label class="text-[10px] uppercase tracking-widest text-white/70 mb-2 block text-right pointer-events-none">Инерция пыли <span id="dustInheritVal" class="text-white ml-1 font-mono">0.03</span></label>
+            <div class="relative w-32 h-4 flex items-center">
+                <input type="range" id="dustInheritSlider" min="0" max="0.1" step="0.001" value="0.03" 
+                    class="absolute w-full appearance-none bg-white/20 h-1 rounded-full outline-none [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:rounded-full cursor-pointer hover:bg-white/40 transition-colors">
+            </div>
+        </div>
+        <div class="w-24 h-px bg-white/10 my-1"></div>
+        <div>
+            <label class="text-[10px] uppercase tracking-widest text-white/70 mb-2 block text-right pointer-events-none">Скорость <span id="speedVal" class="text-white ml-1 font-mono">1.00</span></label>
+            <div class="relative w-32 h-4 flex items-center">
+                <input type="range" id="speedSlider" min="0" max="3" step="0.05" value="1.0" 
+                    class="absolute w-full appearance-none bg-white/20 h-1 rounded-full outline-none [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:rounded-full cursor-pointer hover:bg-white/40 transition-colors">
+            </div>
+        </div>
+        <div>
+            <label class="text-[10px] uppercase tracking-widest text-white/70 mb-2 block text-right pointer-events-none">Сила взмаха <span id="flapVal" class="text-white ml-1 font-mono">0.75</span></label>
+            <div class="relative w-32 h-4 flex items-center">
+                <input type="range" id="flapSlider" min="0" max="1" step="0.01" value="0.75" 
+                    class="absolute w-full appearance-none bg-white/20 h-1 rounded-full outline-none [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:rounded-full cursor-pointer hover:bg-white/40 transition-colors">
+            </div>
+        </div>
+        <div>
+            <label class="text-[10px] uppercase tracking-widest text-white/70 mb-2 block text-right pointer-events-none">Волна замаха <span id="waveVal" class="text-white ml-1 font-mono">0.25</span></label>
+            <div class="relative w-32 h-4 flex items-center">
+                <input type="range" id="waveSlider" min="0" max="1" step="0.01" value="0.25" 
+                    class="absolute w-full appearance-none bg-white/20 h-1 rounded-full outline-none [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:rounded-full cursor-pointer hover:bg-white/40 transition-colors">
+            </div>
+        </div>
+        <div>
+            <label class="text-[10px] uppercase tracking-widest text-white/70 mb-2 block text-right pointer-events-none">Верт. сдвиг <span id="vertWaveVal" class="text-white ml-1 font-mono">0.25</span></label>
+            <div class="relative w-32 h-4 flex items-center">
+                <input type="range" id="vertWaveSlider" min="-1" max="1" step="0.01" value="0.25" 
+                    class="absolute w-full appearance-none bg-white/20 h-1 rounded-full outline-none [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:rounded-full cursor-pointer hover:bg-white/40 transition-colors">
+            </div>
+        </div>
+    </div>
+
+    <!-- UI Панель рисования (Снизу слева) -->
+    <div class="absolute left-8 bottom-8 flex flex-col z-10 bg-black/40 p-4 rounded-xl backdrop-blur-md border border-white/10">
+        <div class="flex justify-between items-center mb-3 gap-2">
+            <div class="flex gap-1 bg-white/5 p-1 rounded-lg">
+                <button id="brushBtn" class="text-[10px] uppercase font-bold px-2 py-1 bg-white/30 rounded text-white transition-colors">Кисть</button>
+                <button id="eraserBtn" class="text-[10px] uppercase font-bold px-2 py-1 hover:bg-white/20 rounded text-white/60 hover:text-white transition-colors">Ластик</button>
+            </div>
+            <button id="clearBtn" class="text-[10px] uppercase px-2 py-1 bg-white/10 hover:bg-white/20 rounded text-white/90 transition-colors">Очистить</button>
+        </div>
+        <div class="relative border-l-2 border-white/40 border-dashed">
+            <canvas id="drawCanvas" width="120" height="180" class="cursor-crosshair bg-white/5 rounded-r-lg touch-none"></canvas>
+            <div class="absolute -left-6 top-1/2 -translate-y-1/2 text-[10px] text-white/40 -rotate-90 tracking-widest pointer-events-none">ОСЬ</div>
+        </div>
+        
+        <div class="mt-4 pt-3 border-t border-white/10">
+            <label class="text-[10px] uppercase tracking-widest text-white/70 mb-2 block text-center">Зона туловища <span id="bodyZoneVal" class="text-white ml-1 font-mono">0.05</span></label>
+            <div class="relative w-full h-4 flex items-center">
+                <input type="range" id="bodyZoneSlider" min="0" max="2" step="0.05" value="0.05" 
+                    class="absolute w-full appearance-none bg-white/20 h-1 rounded-full outline-none [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:rounded-full cursor-pointer hover:bg-white/40 transition-colors">
+            </div>
+        </div>
+    </div>
+
+    <!-- UI Слайдера зума (Снизу по центру) -->
+    <div class="absolute bottom-8 left-1/2 -translate-x-1/2 flex flex-col items-center z-10 bg-black/40 p-4 rounded-xl backdrop-blur-md border border-white/10">
+        <label class="text-xs uppercase tracking-widest text-white/70 mb-3 block text-center pointer-events-none">Зум <span id="zoomVal" class="text-white ml-1 font-mono">10.00</span></label>
+        <div class="relative w-40 h-4 flex items-center justify-center">
+            <input type="range" id="zoomSlider" min="1.5" max="15" step="0.1" value="10" 
+                class="absolute w-full appearance-none bg-white/20 h-1 rounded-full outline-none [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:rounded-full cursor-pointer hover:bg-white/40 transition-colors">
+        </div>
+    </div>
+
+    <!-- Шейдер для крыльев -->
+    <script id="vertexShader" type="x-shader/x-vertex">
+        uniform float uTime;
+        uniform float uSize;
+        uniform float uFlapStrength;
+        uniform float uWavePhaseStrength;
+        uniform float uVerticalPhase;
+        uniform float uBodyZone;
+        uniform float uSpeed;
+        attribute float aScale;
+        attribute vec3 aRandomness;
+        
+        varying vec3 vColor;
+
+        void main() {
+            vec3 pos = position;
+            float wavePhase = (uTime * uSpeed * 5.0) - abs(pos.x) * uWavePhaseStrength + pos.y * uVerticalPhase;
+            float flapMultiplier = smoothstep(uBodyZone, uBodyZone + 0.5, abs(pos.x));
+            float angle = sin(wavePhase) * uFlapStrength * 1.5 * flapMultiplier;
+            
+            float cosA = cos(angle);
+            float sinA = sin(angle);
+            float absX = abs(pos.x);
+            float flatPart = min(absX, uBodyZone);
+            float wingPart = max(0.0, absX - uBodyZone);
+
+            float rotatedX = wingPart * cosA + pos.z * sinA;
+            float rotatedZ = -wingPart * sinA + pos.z * cosA;
+
+            pos.x = (flatPart + rotatedX) * sign(pos.x);
+            pos.z = rotatedZ;
+            pos.y += sin(uTime * uSpeed * 2.0) * 0.1;
+            pos += aRandomness * 0.05;
+
+            vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+            gl_PointSize = uSize * aScale * (300.0 / -mvPosition.z);
+            gl_Position = projectionMatrix * mvPosition;
+
+            vColor = mix(
+                vec3(0.4, 0.1, 0.8), 
+                vec3(0.1, 0.8, 0.9), 
+                clamp(abs(pos.x) * 0.3 + sin(uTime) * 0.2, 0.0, 1.0)
+            );
+        }
+    </script>
+
+    <script id="dustVertexShader" type="x-shader/x-vertex">
+        uniform float uTime;
+        uniform float uSize;
+        attribute float aStartTime;
+        attribute vec3 aVelocity;
+        attribute float aLife;
+
+        varying vec3 vColor;
+        varying float vAlpha;
+
+        void main() {
+            float age = uTime - aStartTime;
+            float lifeProgress = age / aLife;
+
+            if (lifeProgress > 1.0 || age < 0.0) {
+                gl_Position = vec4(9999.0);
+                return;
+            }
+
+            vec3 pos = position + aVelocity * age;
+            pos.x += sin(age * 5.0 + aStartTime) * 0.05;
+            pos.z += cos(age * 4.0 + aStartTime) * 0.05;
+
+            vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+            gl_PointSize = uSize * (1.0 - lifeProgress) * (400.0 / -mvPosition.z);
+            gl_Position = projectionMatrix * mvPosition;
+
+            vColor = vec3(0.7, 0.95, 1.0); 
+            vAlpha = (1.0 - lifeProgress) * 0.8;
+        }
+    </script>
+
+    <script id="fragmentShader" type="x-shader/x-fragment">
+        varying vec3 vColor;
+        void main() {
+            vec2 xy = gl_PointCoord * 2.0 - 1.0;
+            float z2 = 1.0 - dot(xy, xy);
+            if (z2 < 0.0) discard;
+            vec3 normal = vec3(xy, sqrt(z2));
+            vec3 lightDir = normalize(vec3(1.0, 1.0, 2.0));
+            float diffuse = max(dot(normal, lightDir), 0.0);
+            vec3 viewDir = vec3(0.0, 0.0, 1.0);
+            vec3 reflectDir = reflect(-lightDir, normal);
+            float specular = pow(max(dot(viewDir, reflectDir), 0.0), 32.0);
+            vec3 finalColor = vColor * (diffuse * 0.7 + 0.3) + vec3(specular * 0.6);
+            gl_FragColor = vec4(finalColor, 1.0);
+        }
+    </script>
+
+    <script id="dustFragmentShader" type="x-shader/x-fragment">
+        varying vec3 vColor;
+        varying float vAlpha;
+        void main() {
+            float dist = distance(gl_PointCoord, vec2(0.5));
+            if (dist > 0.5) discard;
+            float glow = pow(1.0 - (dist * 2.0), 2.0);
+            gl_FragColor = vec4(vColor, glow * vAlpha);
+        }
+    </script>
+
+    <script>
+        let scene, camera, renderer, particles, dustParticles;
+        let mouseX = 0, mouseY = 0;
+        const count = 10000;
+        const dustCount = 100000; 
+        let dustIndex = 0;
+        
+        let targetZ = 10;
+        let currentRadius = 10;
+        let currentTheta = 0;
+        let currentPhi = Math.PI / 2;
+
+        let dustSpawnAmount = 1000.0; 
+        let dustVelocityInheritance = 0.03;
+
+        let lastFpsUpdate = 0;
+        let frames = 0;
+        let showFps = false;
+
+        let drawCtx;
+        let isDrawing = false;
+        const canvasWidth = 120;
+        const canvasHeight = 180;
+        let currentTool = 'brush';
+
+        function init() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            
+            renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+            document.body.appendChild(renderer.domElement);
+
+            createButterfly();
+            createDustSystem();
+            
+            window.addEventListener('resize', onWindowResize);
+            document.addEventListener('mousemove', onMouseMove);
+            setupSliders();
+            
+            document.getElementById('toggleFpsBtn').onclick = () => {
+                showFps = !showFps;
+                document.getElementById('fpsCounter').style.display = showFps ? 'block' : 'none';
+            };
+
+            animate();
+        }
+        
+        function setupSliders() {
+            const updateVal = (id, val) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = parseFloat(val).toFixed(2);
+            };
+
+            document.getElementById('zoomSlider').addEventListener('input', (e) => {
+                targetZ = parseFloat(e.target.value);
+                updateVal('zoomVal', e.target.value);
+            });
+
+            document.getElementById('speedSlider').addEventListener('input', (e) => {
+                if (particles) particles.material.uniforms.uSpeed.value = parseFloat(e.target.value);
+                updateVal('speedVal', e.target.value);
+            });
+
+            document.getElementById('flapSlider').addEventListener('input', (e) => {
+                if (particles) particles.material.uniforms.uFlapStrength.value = parseFloat(e.target.value);
+                updateVal('flapVal', e.target.value);
+            });
+
+            document.getElementById('waveSlider').addEventListener('input', (e) => {
+                if (particles) particles.material.uniforms.uWavePhaseStrength.value = parseFloat(e.target.value);
+                updateVal('waveVal', e.target.value);
+            });
+
+            document.getElementById('vertWaveSlider').addEventListener('input', (e) => {
+                if (particles) particles.material.uniforms.uVerticalPhase.value = parseFloat(e.target.value);
+                updateVal('vertWaveVal', e.target.value);
+            });
+            
+            document.getElementById('bodyZoneSlider').addEventListener('input', (e) => {
+                if (particles) particles.material.uniforms.uBodyZone.value = parseFloat(e.target.value);
+                updateVal('bodyZoneVal', e.target.value);
+            });
+
+            document.getElementById('dustAmountSlider').addEventListener('input', (e) => {
+                dustSpawnAmount = parseFloat(e.target.value);
+                updateVal('dustAmountVal', e.target.value);
+            });
+
+            document.getElementById('dustInheritSlider').addEventListener('input', (e) => {
+                dustVelocityInheritance = parseFloat(e.target.value);
+                updateVal('dustInheritVal', e.target.value);
+            });
+        }
+
+        function createButterfly() {
+            const geometry = new THREE.BufferGeometry();
+            const positions = new Float32Array(count * 3);
+            const scales = new Float32Array(count);
+            const randomness = new Float32Array(count * 3);
+
+            for (let i = 0; i < count; i++) {
+                scales[i] = Math.random() * 0.5 + 0.5;
+                randomness[i * 3] = (Math.random() - 0.5);
+                randomness[i * 3 + 1] = (Math.random() - 0.5);
+                randomness[i * 3 + 2] = (Math.random() - 0.5);
+            }
+
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geometry.setAttribute('aScale', new THREE.BufferAttribute(scales, 1));
+            geometry.setAttribute('aRandomness', new THREE.BufferAttribute(randomness, 3));
+
+            const material = new THREE.ShaderMaterial({
+                depthWrite: true,
+                depthTest: true,
+                blending: THREE.NormalBlending,
+                vertexColors: true,
+                uniforms: {
+                    uTime: { value: 0 },
+                    uSize: { value: 0.1 },
+                    uFlapStrength: { value: 0.75 },
+                    uWavePhaseStrength: { value: 0.25 },
+                    uVerticalPhase: { value: 0.25 },
+                    uBodyZone: { value: 0.05 },
+                    uSpeed: { value: 1.0 }
+                },
+                vertexShader: document.getElementById('vertexShader').textContent,
+                fragmentShader: document.getElementById('fragmentShader').textContent
+            });
+
+            particles = new THREE.Points(geometry, material);
+            scene.add(particles);
+
+            initCanvas();
+            updateParticlesFromCanvas();
+        }
+
+        function createDustSystem() {
+            const geometry = new THREE.BufferGeometry();
+            const positions = new Float32Array(dustCount * 3);
+            const velocities = new Float32Array(dustCount * 3);
+            const startTimes = new Float32Array(dustCount);
+            const lives = new Float32Array(dustCount);
+
+            for (let i = 0; i < dustCount; i++) {
+                // Время жизни в 2 раза короче (было 0.5 + 1.0)
+                lives[i] = 0.25 + Math.random() * 0.5; 
+                startTimes[i] = -999.0;
+            }
+
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geometry.setAttribute('aVelocity', new THREE.BufferAttribute(velocities, 3));
+            geometry.setAttribute('aStartTime', new THREE.BufferAttribute(startTimes, 1));
+            geometry.setAttribute('aLife', new THREE.BufferAttribute(lives, 1));
+
+            const material = new THREE.ShaderMaterial({
+                transparent: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                uniforms: {
+                    uTime: { value: 0 },
+                    uSize: { value: 0.1 }
+                },
+                vertexShader: document.getElementById('dustVertexShader').textContent,
+                fragmentShader: document.getElementById('dustFragmentShader').textContent
+            });
+
+            dustParticles = new THREE.Points(geometry, material);
+            scene.add(dustParticles);
+        }
+
+        function spawnDust() {
+            if (!particles || !dustParticles || dustSpawnAmount <= 0) return;
+            
+            const time = performance.now() * 0.001;
+            const wingPos = particles.geometry.attributes.position.array;
+            const dustPosArr = dustParticles.geometry.attributes.position.array;
+            const dustVelArr = dustParticles.geometry.attributes.aVelocity.array;
+            const dustStartArr = dustParticles.geometry.attributes.aStartTime.array;
+            
+            const speed = particles.material.uniforms.uSpeed.value;
+            const flapStr = particles.material.uniforms.uFlapStrength.value;
+            const uWavePhaseStrength = particles.material.uniforms.uWavePhaseStrength.value;
+            const uVerticalPhase = particles.material.uniforms.uVerticalPhase.value;
+            const uBodyZone = particles.material.uniforms.uBodyZone.value;
+
+            const frequency = 5.0 * speed;
+            const attempts = Math.floor(dustSpawnAmount / 2.0);
+            const spread = 0.15;
+
+            for (let k = 0; k < attempts; k++) {
+                const idx = Math.floor(Math.random() * count);
+                const px = wingPos[idx * 3];
+                const py = wingPos[idx * 3 + 1];
+                const pz = wingPos[idx * 3 + 2];
+
+                if (px === 0 && py === 0) continue;
+
+                const probability = Math.pow(Math.abs(px) / 4.0, 2);
+                if (Math.random() > probability) continue;
+
+                if (Math.abs(px) < uBodyZone + 0.1) continue;
+
+                const wavePhase = (time * frequency) - Math.abs(px) * uWavePhaseStrength + py * uVerticalPhase;
+                const flapVelocityScalar = Math.cos(wavePhase);
+                const angle = Math.sin(wavePhase) * flapStr * 1.5;
+                const cosA = Math.cos(angle);
+                const sinA = Math.sin(angle);
+                const absX = Math.abs(px);
+                const wingPart = absX - uBodyZone;
+                
+                const rotX = (uBodyZone + wingPart * cosA + pz * sinA) * Math.sign(px);
+                const rotZ = -wingPart * sinA + pz * cosA;
+                const rotY = py + Math.sin(time * speed * 2.0) * 0.1;
+
+                const angVel = frequency * flapStr * 1.5 * Math.sign(flapVelocityScalar); 
+                const velX = -sinA * wingPart * angVel * Math.sign(px);
+                const velZ = -cosA * wingPart * angVel;
+
+                const dIdx = dustIndex % dustCount;
+                dustPosArr[dIdx * 3] = rotX;
+                dustPosArr[dIdx * 3 + 1] = rotY;
+                dustPosArr[dIdx * 3 + 2] = rotZ;
+
+                dustVelArr[dIdx * 3] = velX * dustVelocityInheritance + (Math.random() - 0.5) * spread;
+                dustVelArr[dIdx * 3 + 1] = (Math.random() - 0.5) * spread; 
+                dustVelArr[dIdx * 3 + 2] = velZ * dustVelocityInheritance + (Math.random() - 0.5) * spread;
+
+                dustStartArr[dIdx] = time;
+                dustIndex++;
+            }
+
+            dustParticles.geometry.attributes.position.needsUpdate = true;
+            dustParticles.geometry.attributes.aStartTime.needsUpdate = true;
+            dustParticles.geometry.attributes.aVelocity.needsUpdate = true;
+        }
+
+        function initCanvas() {
+            const drawCanvas = document.getElementById('drawCanvas');
+            drawCtx = drawCanvas.getContext('2d', { willReadFrequently: true });
+            drawCtx.fillStyle = 'white';
+            drawCtx.beginPath();
+            drawCtx.ellipse(0, 90, 8, 40, 0, 0, Math.PI * 2);
+            drawCtx.fill();
+            drawCtx.beginPath();
+            drawCtx.moveTo(2, 65);
+            drawCtx.bezierCurveTo(60, 20, 118, 30, 118, 65);
+            drawCtx.bezierCurveTo(118, 90, 80, 100, 40, 100);
+            drawCtx.bezierCurveTo(20, 100, 5, 95, 2, 90);
+            drawCtx.fill();
+            drawCtx.beginPath();
+            drawCtx.moveTo(2, 95);
+            drawCtx.bezierCurveTo(40, 105, 90, 120, 90, 145);
+            drawCtx.bezierCurveTo(90, 175, 40, 170, 15, 155);
+            drawCtx.bezierCurveTo(5, 145, 2, 135, 2, 130);
+            drawCtx.fill();
+            drawCtx.strokeStyle = 'white';
+            drawCtx.lineWidth = 15;
+            drawCtx.lineCap = 'round';
+            drawCtx.lineJoin = 'round';
+            document.getElementById('brushBtn').onclick = () => { currentTool = 'brush'; drawCtx.globalCompositeOperation = 'source-over'; };
+            document.getElementById('eraserBtn').onclick = () => { currentTool = 'eraser'; drawCtx.globalCompositeOperation = 'destination-out'; };
+            document.getElementById('clearBtn').onclick = () => { drawCtx.clearRect(0, 0, canvasWidth, canvasHeight); updateParticlesFromCanvas(); };
+            drawCanvas.addEventListener('mousedown', startDrawing);
+            drawCanvas.addEventListener('mousemove', drawShape);
+            drawCanvas.addEventListener('mouseup', stopDrawing);
+            drawCanvas.addEventListener('mouseout', stopDrawing);
+            drawCanvas.addEventListener('touchstart', startDrawing, {passive: false});
+            drawCanvas.addEventListener('touchmove', drawShape, {passive: false});
+            drawCanvas.addEventListener('touchend', stopDrawing);
+        }
+
+        function getPointerPos(e) {
+            const rect = document.getElementById('drawCanvas').getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return { x: clientX - rect.left, y: clientY - rect.top };
+        }
+        function startDrawing(e) { e.preventDefault(); isDrawing = true; drawShape(e); }
+        function drawShape(e) {
+            if (!isDrawing) return;
+            e.preventDefault();
+            const pos = getPointerPos(e);
+            drawCtx.lineTo(pos.x, pos.y);
+            drawCtx.stroke();
+            updateParticlesFromCanvas();
+        }
+        function stopDrawing() { isDrawing = false; drawCtx.beginPath(); }
+
+        function updateParticlesFromCanvas() {
+            if (!particles) return;
+            const data = drawCtx.getImageData(0, 0, canvasWidth, canvasHeight).data;
+            const valid = [];
+            for (let y = 0; y < canvasHeight; y++) {
+                for (let x = 0; x < canvasWidth; x++) {
+                    if (data[(y * canvasWidth + x) * 4 + 3] > 100) valid.push({ x, y });
+                }
+            }
+            const posArr = particles.geometry.attributes.position.array;
+            if (valid.length === 0) { posArr.fill(0); } else {
+                const sX = 4.0 / canvasWidth, sY = 5.0 / canvasHeight;
+                for (let i = 0; i < count / 2; i++) {
+                    const p = valid[Math.floor(Math.random() * valid.length)];
+                    const wx = (p.x + Math.random() - 0.5) * sX;
+                    const wy = (canvasHeight / 2 - (p.y + Math.random() - 0.5)) * sY;
+                    const wz = (Math.random() - 0.5) * 0.3;
+                    posArr[i * 3] = wx; posArr[i * 3 + 1] = wy; posArr[i * 3 + 2] = wz;
+                    posArr[(count / 2 + i) * 3] = -wx; posArr[(count / 2 + i) * 3 + 1] = wy; posArr[(count / 2 + i) * 3 + 2] = wz;
+                }
+            }
+            particles.geometry.attributes.position.needsUpdate = true;
+        }
+
+        function onMouseMove(e) { 
+            mouseX = (e.clientX / window.innerWidth) * 2 - 1;
+            mouseY = (e.clientY / window.innerHeight) * 2 - 1;
+        }
+
+        function onWindowResize() { 
+            camera.aspect = window.innerWidth / window.innerHeight; 
+            camera.updateProjectionMatrix(); 
+            renderer.setSize(window.innerWidth, window.innerHeight); 
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = performance.now() * 0.001;
+            
+            frames++;
+            if (time - lastFpsUpdate > 1.0) {
+                if (showFps) {
+                    document.getElementById('fpsCounter').textContent = `FPS: ${Math.round(frames / (time - lastFpsUpdate))}`;
+                }
+                frames = 0;
+                lastFpsUpdate = time;
+            }
+
+            if (particles) particles.material.uniforms.uTime.value = time;
+            if (dustParticles) dustParticles.material.uniforms.uTime.value = time;
+            
+            spawnDust();
+
+            currentRadius += (targetZ - currentRadius) * 0.05;
+            currentTheta += (mouseX * Math.PI - currentTheta) * 0.05;
+            currentPhi += ((mouseY + 1) * (Math.PI / 2) - currentPhi) * 0.05;
+            
+            const clampedPhi = Math.max(0.1, Math.min(Math.PI - 0.1, currentPhi));
+
+            camera.position.x = currentRadius * Math.sin(clampedPhi) * Math.sin(currentTheta);
+            camera.position.y = currentRadius * Math.cos(clampedPhi);
+            camera.position.z = currentRadius * Math.sin(clampedPhi) * Math.cos(currentTheta);
+            
+            camera.lookAt(0, 0, 0);
+
+            if (particles) {
+                particles.rotation.y = Math.sin(time * 0.5) * 0.1;
+                particles.rotation.z = Math.cos(time * 0.3) * 0.05;
+            }
+
+            renderer.render(scene, camera);
+        }
+        window.onload = init;
+    </script>
+</body>
+</html>
